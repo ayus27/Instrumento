@@ -26,7 +26,8 @@ export function PianoKeyboard({
 
 
   return (
-    <div className="relative h-56 w-full select-none sm:h-72" role="group" aria-label="Piano keys">
+    <div className="piano-frame">
+    <div className="piano-keyboard relative w-full select-none" role="group" aria-label="Piano keys">
       {whites.map((midi, index) => {
         const note = midiToName(midi);
         const on = active.includes(note);
@@ -38,15 +39,10 @@ export function PianoKeyboard({
             aria-label={`Play ${note}`}
             aria-pressed={on}
             data-target={target || undefined}
-            className="absolute top-0 flex h-full flex-col justify-end rounded-b-[14px] border-[1.5px] border-ink pb-3 transition-[transform,filter] duration-75 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-signal"
+            className="piano-key piano-key-white absolute top-0 flex h-full flex-col justify-end pb-3 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-signal"
             style={{
               left: `${index * whiteWidth}%`,
               width: `${whiteWidth}%`,
-              background: on
-                ? "var(--lime)"
-                : "var(--key-white)",
-              transform: on ? "scale(0.97)" : undefined,
-              boxShadow: target ? "inset 0 0 0 3px var(--orange)" : undefined,
             }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -56,8 +52,8 @@ export function PianoKeyboard({
             onPointerCancel={() => onNoteOff(note)}
             onPointerLeave={() => onNoteOff(note)}
           >
-            <span className="label-mono text-center text-[color:var(--on-lime)]/60">{keyLabels[note] ?? ""}</span>
-            <span className="mt-1 text-center font-mono text-[10px] text-[color:var(--on-lime)]/45">{note}</span>
+            <span className="piano-key-label text-center text-xs">{keyLabels[note] ?? ""}</span>
+            <span className="mt-1 text-center text-[10px] opacity-60">{note}</span>
           </button>
         );
       })}
@@ -77,19 +73,10 @@ export function PianoKeyboard({
               aria-label={`Play ${note}`}
               aria-pressed={on}
               data-target={target || undefined}
-              className="absolute top-0 z-10 flex h-[62%] flex-col justify-end pb-2 transition-transform duration-75 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-signal"
+              className="piano-key piano-key-black absolute top-0 z-10 flex h-[62%] flex-col justify-end pb-2 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-signal"
               style={{
                 left: `calc(${whiteBefore * whiteWidth}% - ${whiteWidth * 0.25}%)`,
                 width: `${whiteWidth * 0.5}%`,
-                background: on
-                  ? "var(--lime)"
-                  : "var(--key-black)",
-                border: "1.5px solid var(--ink)",
-                borderRadius: "0 0 10px 10px",
-                transform: on ? "scale(0.97)" : undefined,
-                boxShadow: target
-                  ? "inset 0 0 0 3px var(--orange)"
-                  : undefined,
               }}
 
               onPointerDown={(e) => {
@@ -100,12 +87,13 @@ export function PianoKeyboard({
               onPointerCancel={() => onNoteOff(note)}
               onPointerLeave={() => onNoteOff(note)}
             >
-              <span className="label-mono text-center text-foreground/60">
+              <span className="piano-key-label text-center text-[10px]">
                 {keyLabels[note] ?? ""}
               </span>
             </button>
           );
         })}
+    </div>
     </div>
   );
 }

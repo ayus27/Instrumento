@@ -19,6 +19,7 @@ import { getEngine, type InstrumentId, type Voice } from "@/lib/audio/engine";
 import { getMicRecorder } from "@/lib/audio/mic-recorder";
 import { midiToName } from "@/lib/audio/notes";
 import { PIANO_KEY_OFFSETS } from "@/lib/audio/pianoKeys";
+import { studioPosition, audibleTrack } from "@/lib/audio/studio-timing";
 
 export const Route = createFileRoute("/create/")({
   staticData: { sitemap: true },
@@ -104,6 +105,8 @@ function StudioPage() {
   }, [selectedId, tracks]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [transportError, setTransportError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const [micState, setMicState] = useState<string>("idle");
   const [step, setStep] = useState(-1);
   const [activeNotes, setActiveNotes] = useState<string[]>([]);
@@ -116,6 +119,7 @@ function StudioPage() {
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const intervalsRef = useRef<ReturnType<typeof setInterval>[]>([]);
   const audioElsRef = useRef(new Map<string, HTMLAudioElement>());
+  const transportGeneration = useRef(0);
   const recRef = useRef<{ trackId: string; startedAt: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -213,6 +217,10 @@ function StudioPage() {
   /* ---------------- transport ---------------- */
 
   const stopAll = useCallback(() => {
+    transportGeneration.current += 1;
+    setStarting(false);
+    setActiveNotes([]);
+    setHitPads([]);
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
     intervalsRef.current.forEach(clearInterval);
@@ -230,59 +238,90 @@ function StudioPage() {
 
   const startTransport = useCallback(
     async (recordTrackId?: string) => {
-      await getEngine().start();
       stopAll();
-      const list = tracksRef.current;
-      const soloed = list.some((t) => t.solo);
-      const audible = list.filter((t) => !t.mute && (!soloed || t.solo));
-      const stepMs = ((60 / bpm) * 1000) / 4;
-
-      for (const track of audible) {
-        if (track.kind === "instrument" && track.events.length && track.id !== recordTrackId) {
-          const voice = await getVoice(track.instrumentId);
-          track.events.forEach((e) => {
-            timersRef.current.push(
-              setTimeout(() => {
-                if (e.action === "attack") voice.attack(e.target, e.velocity * track.volume);
-                else if (e.action === "release") voice.release(e.target);
-                else voice.hit(e.target, e.velocity * track.volume);
-              }, e.t),
-            );
-          });
+      setTransportError(null);
+      setStarting(true);
+      const generation = transportGeneration.current;
+      try {
+        await getEngine().start();
+        const list = tracksRef.current;
+        // Load every voice before starting one shared transport clock.
+        await Promise.all(list.filter((t) => t.kind !== "audio").map((t) => getVoice(t.instrumentId)));
+        if (generation !== transportGeneration.current) return;
+        const stepMs = ((60 / bpm) * 1000) / 4;
+        const startedAt = performance.now();
+        const isAudible = (track: Track) => audibleTrack(track, tracksRef.current);
+        if (recordTrackId) {
+          recRef.current = { trackId: recordTrackId, startedAt };
+          setTracks((prev) => prev.map((t) => (t.id === recordTrackId ? { ...t, events: [] } : t)));
+          setIsRecording(true);
         }
-        if (track.kind === "groove") {
-          const drums = await getVoice("drums");
-          let s = 0;
-          const id = setInterval(() => {
-            setStep(s);
-            GROOVE_LANES.forEach((lane) => {
-              if (track.pattern[lane]?.[s]) drums.hit(lane, 0.9 * track.volume);
+        for (const track of list) {
+          if (track.kind === "instrument" && track.id !== recordTrackId) {
+            const voice = voicesRef.current.get(track.instrumentId)!;
+            track.events.forEach((e) => {
+              timersRef.current.push(setTimeout(() => {
+                const current = tracksRef.current.find((t) => t.id === track.id);
+                if (!current) return;
+                if (e.action === "release") voice.release(e.target);
+                else if (isAudible(current)) {
+                  if (e.action === "attack") voice.attack(e.target, e.velocity * current.volume);
+                  else voice.hit(e.target, e.velocity * current.volume);
+                }
+              }, Math.max(0, e.t - (performance.now() - startedAt))));
             });
-            s = (s + 1) % 16;
-          }, stepMs);
-          intervalsRef.current.push(id);
-        }
-        if (track.kind === "audio" && track.audioUrl) {
-          const el = audioElsRef.current.get(track.id);
-          if (el) {
-            el.volume = track.volume;
-            el.currentTime = 0;
-            void el.play();
+          }
+          if (track.kind === "audio") {
+            const el = audioElsRef.current.get(track.id);
+            if (el) {
+              el.volume = isAudible(track) ? track.volume : 0;
+              el.currentTime = 0;
+              void el.play().catch(() => setTransportError("An audio clip could not play. Try another audio format."));
+            }
           }
         }
+        let lastTick = -1;
+        const tick = () => {
+          const { tick: position, step: s } = studioPosition(performance.now() - startedAt, bpm);
+          if (position === lastTick) return;
+          lastTick = position;
+          setStep(s);
+          tracksRef.current.filter((t) => t.kind === "groove" && isAudible(t)).forEach((track) => {
+            GROOVE_LANES.forEach((lane) => {
+              if (track.pattern[lane]?.[s]) voicesRef.current.get("drums")?.hit(lane, 0.9 * track.volume);
+            });
+          });
+        };
+        tick(); // First beat is at zero, not one sixteenth late.
+        intervalsRef.current.push(setInterval(tick, Math.min(25, stepMs)));
+        setStarting(false);
+        setIsPlaying(true);
+      } catch {
+        if (generation !== transportGeneration.current) return;
+        stopAll();
+        setTransportError("Audio could not start. Tap Play to try again.");
       }
-
-      if (recordTrackId) {
-        recRef.current = { trackId: recordTrackId, startedAt: performance.now() };
-        setTracks((prev) => prev.map((t) => (t.id === recordTrackId ? { ...t, events: [] } : t)));
-        setIsRecording(true);
-      }
-      setIsPlaying(true);
     },
     [bpm, getVoice, stopAll],
   );
 
-  useEffect(() => stopAll, [stopAll]);
+  useEffect(() => () => {
+    stopAll();
+    tracksRef.current.forEach((track) => { if (track.audioUrl) URL.revokeObjectURL(track.audioUrl); });
+    getMicRecorder().dispose();
+  }, [stopAll]);
+
+  useEffect(() => {
+    voicesRef.current.forEach((voice) => voice.releaseAll());
+    setActiveNotes([]);
+  }, [selectedId]);
+
+  useEffect(() => {
+    tracks.forEach((track) => {
+      const el = audioElsRef.current.get(track.id);
+      if (el) el.volume = audibleTrack(track, tracks) ? track.volume : 0;
+    });
+  }, [tracks]);
 
   /* ---------------- track sources ---------------- */
 
@@ -290,6 +329,7 @@ function StudioPage() {
     if (!files) return;
     const added: Track[] = [];
     Array.from(files).forEach((file) => {
+      if (!file.type.startsWith("audio/") && !/\.(wav|mp3|m4a|ogg|webm|flac|aac)$/i.test(file.name)) return;
       const track = newTrack("audio", file.name.replace(/\.[^.]+$/, ""));
       track.audioUrl = URL.createObjectURL(file);
       added.push(track);
@@ -301,6 +341,7 @@ function StudioPage() {
   };
 
   const recordMic = async () => {
+    if (micState === "requesting") return;
     const mic = getMicRecorder();
     if (micState === "recording") {
       const blob = await mic.stop();
@@ -313,6 +354,7 @@ function StudioPage() {
       }
       return;
     }
+    setMicState("requesting");
     if (mic.state !== "ready") {
       const ok = await mic.requestMic();
       if (!ok) {
@@ -320,7 +362,11 @@ function StudioPage() {
         return;
       }
     }
-    if (mic.start()) setMicState("recording");
+    try {
+      setMicState(mic.start() ? "recording" : "error");
+    } catch {
+      setMicState("error");
+    }
   };
 
   const update = (id: string, patch: Partial<Track>) =>
@@ -328,6 +374,8 @@ function StudioPage() {
 
   const removeTrack = (id: string) => {
     const gone = tracks.find((t) => t.id === id);
+    if (isPlaying || starting) stopAll();
+    audioElsRef.current.get(id)?.pause();
     if (gone?.audioUrl) URL.revokeObjectURL(gone.audioUrl);
     setTracks((prev) => prev.filter((t) => t.id !== id));
     if (selectedId === id) setSelectedId(null);
@@ -347,12 +395,13 @@ function StudioPage() {
   /* ---------------- render ---------------- */
 
   return (
-    <div className="mx-auto w-full max-w-7xl overflow-x-hidden px-3 py-4 space-y-5 sm:px-4 sm:py-6">
+    <div className="studio-workspace mx-auto w-full max-w-7xl min-w-0 px-3 py-4 space-y-5 sm:px-4 sm:py-6">
       <header className="flex flex-col gap-3 hairline pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <input
+          aria-label="Project name"
           value={projectName}
           onChange={(e) => setProjectName(e.target.value)}
-          className="bg-transparent font-display text-2xl focus:outline-none focus:ring-1 focus:ring-signal rounded px-1"
+          className="min-w-0 w-full sm:w-64 bg-transparent font-display text-2xl focus:outline-none focus:ring-1 focus:ring-signal rounded px-1"
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -363,7 +412,8 @@ function StudioPage() {
               min={40}
               max={220}
               value={bpm}
-              onChange={(e) => setBpm(Number(e.target.value) || 110)}
+              disabled={isPlaying || starting}
+              onChange={(e) => setBpm(Math.min(220, Math.max(40, Number(e.target.value) || 110)))}
               className="w-14 bg-transparent text-center font-mono text-sm focus:outline-none"
             />
           </label>
@@ -371,16 +421,17 @@ function StudioPage() {
           <div className="flex items-center gap-1 panel p-1">
             <button
               type="button"
-              aria-label={isPlaying ? "Stop" : "Play"}
+              aria-label={isPlaying || starting ? "Stop" : "Play"}
               className="rounded p-2 hover:bg-accent"
-              onClick={() => (isPlaying ? stopAll() : void startTransport())}
+              onClick={() => (isPlaying || starting ? stopAll() : void startTransport())}
             >
               {isPlaying ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
             <button
               type="button"
               aria-label="Record selected instrument track"
-              disabled={!selected || selected.kind !== "instrument"}
+              aria-pressed={isRecording}
+              disabled={starting || !selected || selected.kind !== "instrument"}
               className={`rounded p-2 disabled:opacity-40 ${isRecording ? "bg-destructive/15 text-destructive" : "hover:bg-accent"}`}
               onClick={() => (isRecording ? stopAll() : selected && void startTransport(selected.id))}
             >
@@ -391,10 +442,11 @@ function StudioPage() {
           <button
             type="button"
             onClick={() => void recordMic()}
+            disabled={micState === "requesting"}
             className={`flex items-center gap-2 panel px-3 py-2 text-xs hover:bg-accent ${micState === "recording" ? "text-destructive" : ""}`}
           >
             <Mic className="h-3.5 w-3.5" />
-            {micState === "recording" ? "Stop mic" : "Record mic"}
+            {micState === "recording" ? "Stop mic" : micState === "requesting" ? "Requesting mic…" : "Record mic"}
           </button>
 
           <button
@@ -417,6 +469,14 @@ function StudioPage() {
           />
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
+        <span className={isRecording ? "text-destructive" : "text-muted-foreground"}>
+          {starting ? "Preparing audio…" : isRecording ? `Recording ${selected?.name ?? "instrument"}` : isPlaying ? "Playing" : "Ready to create"}
+        </span>
+        <span className="text-muted-foreground">{isPlaying ? `Step ${step + 1} / 16` : "Select a track, then play or record"}</span>
+      </div>
+      {transportError && <p role="alert" className="panel p-3 text-sm text-destructive">{transportError}</p>}
 
       {micState === "error" && (
         <p className="text-sm text-destructive">Microphone access was denied. Allow it in your browser to record.</p>
@@ -469,14 +529,16 @@ function StudioPage() {
         {tracks.map((track) => (
           <div
             key={track.id}
+            aria-label={`Select ${track.name} track`}
             role="button"
             tabIndex={0}
             onClick={() => setSelectedId(track.id)}
             onKeyDown={(e) => e.key === "Enter" && setSelectedId(track.id)}
-            className={`flex flex-col gap-3 p-3 sm:flex-row sm:items-center ${selectedId === track.id ? "bg-accent/40" : ""}`}
+            className={`studio-track flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-center ${selectedId === track.id ? "bg-accent/40" : ""}`}
           >
             <div className="flex w-full items-center gap-2 sm:w-64">
               <input
+                aria-label={`${track.name} track name`}
                 value={track.name}
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => update(track.id, { name: e.target.value })}
@@ -488,7 +550,9 @@ function StudioPage() {
                   e.stopPropagation();
                   update(track.id, { mute: !track.mute });
                 }}
-                className={`px-2 py-1 text-[10px] font-bold ${track.mute ? "text-destructive" : "text-muted-foreground"}`}
+                aria-label={`Mute ${track.name}`}
+                aria-pressed={track.mute}
+                className={`track-control px-2 py-1 text-xs font-medium ${track.mute ? "text-destructive" : "text-muted-foreground"}`}
               >
                 M
               </button>
@@ -498,7 +562,9 @@ function StudioPage() {
                   e.stopPropagation();
                   update(track.id, { solo: !track.solo });
                 }}
-                className={`px-2 py-1 text-[10px] font-bold ${track.solo ? "text-signal" : "text-muted-foreground"}`}
+                aria-label={`Solo ${track.name}`}
+                aria-pressed={track.solo}
+                className={`track-control px-2 py-1 text-xs font-medium ${track.solo ? "text-signal" : "text-muted-foreground"}`}
               >
                 S
               </button>
@@ -509,7 +575,7 @@ function StudioPage() {
                   e.stopPropagation();
                   removeTrack(track.id);
                 }}
-                className="text-muted-foreground hover:text-destructive"
+                className="track-control text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -518,6 +584,7 @@ function StudioPage() {
             <label className="flex items-center gap-2 sm:w-40" onClick={(e) => e.stopPropagation()}>
               <Volume2 className="h-3.5 w-3.5 text-muted-foreground" />
               <input
+                aria-label={`${track.name} volume`}
                 type="range"
                 min={0}
                 max={1}
@@ -529,7 +596,7 @@ function StudioPage() {
               />
             </label>
 
-            <div className="flex-1 overflow-hidden">
+            <div className="min-w-0 flex-1 overflow-hidden">
               {track.kind === "audio" && track.audioUrl ? (
                 <audio
                   ref={(el) => {
@@ -594,8 +661,8 @@ function StudioPage() {
 
         {selected?.kind === "groove" && (
           <div className="space-y-3 overflow-x-auto">
-            <p className="label-mono">{selected.name} · 16-step pattern (loops while playing)</p>
-            <div className="min-w-[640px] space-y-2">
+            <p className="label-mono">{selected.name} · 16-step loop. Swipe across to edit all steps.</p>
+            <div className="min-w-[820px] space-y-2 pb-2">
               {GROOVE_LANES.map((lane) => (
                 <div key={lane} className="flex items-center gap-3">
                   <span className="label-mono w-20 shrink-0 capitalize">{lane}</span>
@@ -605,8 +672,9 @@ function StudioPage() {
                         key={i}
                         type="button"
                         aria-label={`${lane} step ${i + 1}`}
+                        aria-pressed={!!on}
                         onClick={() => toggleStepCell(lane, i)}
-                        className={`h-8 rounded-sm border ${on ? "bg-signal border-signal" : "bg-panel border-panel-edge hover:bg-accent"} ${step === i ? "ring-2 ring-foreground" : ""}`}
+                        className={`h-11 rounded-full border-[1.5px] ${on ? "bg-lime border-ink" : "bg-panel border-panel-edge hover:bg-accent"} ${step === i ? "ring-2 ring-foreground" : ""}`}
                       />
                     ))}
                   </div>

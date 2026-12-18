@@ -25,12 +25,12 @@ export function AccountMenu() {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="label-mono" style={{ color: "var(--signal)" }}>
+      <span className="label-mono hidden max-w-28 truncate sm:inline" style={{ color: "var(--signal)" }}>
         {user.name}
       </span>
       <button
         type="button"
-        className="label-mono transition-colors hover:text-foreground"
+        className="label-mono min-h-11 whitespace-nowrap transition-colors hover:text-foreground"
         onClick={async () => {
           await signOut();
           navigate({ to: "/" });

@@ -17,19 +17,19 @@ function fmt(ms: number) {
 }
 
 const btn =
-  "rounded-full border-[1.5px] border-ink bg-canvas px-4 py-2 text-sm transition-colors hover:bg-lime hover:text-[color:var(--on-lime)] disabled:opacity-40 disabled:hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal";
+  "min-h-11 rounded-full border-[1.5px] border-ink bg-canvas px-4 py-2 text-sm transition-colors hover:bg-lime hover:text-[color:var(--on-lime)] disabled:opacity-40 disabled:hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal";
 
 export function ControlBar({ metronome, recorder, volume, onVolume, extra }: Props) {
   const recording = recorder.state === "recording";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-[32px] border-[1.5px] border-ink bg-page px-5 py-3">
-      <div className="flex items-center gap-2">
+    <div className="instrument-toolbar flex flex-wrap items-center gap-x-6 gap-y-4 rounded-[24px] border-[1.5px] border-ink bg-page px-3 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           className={btn}
           onClick={() => (recording ? recorder.stop() : recorder.start())}
-          style={recording ? { backgroundColor: "var(--orange)", color: "#fff" } : undefined}
+          style={recording ? { backgroundColor: "var(--orange)", color: "var(--destructive-foreground)" } : undefined}
         >
           {recording ? "■ Stop" : "● Record"}
         </button>
@@ -78,7 +78,7 @@ export function ControlBar({ metronome, recorder, volume, onVolume, extra }: Pro
         </span>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           className={btn}

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Circle } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Circle, Piano, Guitar, Drum, Music2 } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
@@ -24,10 +24,10 @@ export const Route = createFileRoute("/")({
 });
 
 const INSTRUMENTS = [
-  { to: "/piano", name: "Piano", detail: "Keyboard" },
-  { to: "/guitar", name: "Guitar", detail: "Acoustic & Electric" },
-  { to: "/drums", name: "Drums", detail: "7 Pads" },
-  { to: "/ukulele", name: "Ukulele", detail: "GCEA Soprano" },
+  { to: "/piano", name: "Piano", detail: "Keyboard", icon: Piano },
+  { to: "/guitar", name: "Guitar", detail: "Acoustic & Electric", icon: Guitar },
+  { to: "/drums", name: "Drums", detail: "7 Pads", icon: Drum },
+  { to: "/ukulele", name: "Ukulele", detail: "GCEA Soprano", icon: Music2 },
 ] as const;
 
 const CREATE_LEARN = [
@@ -56,7 +56,7 @@ function Tile({ to, className = "", children }: { to: string; className?: string
 
 function Index() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 pb-24 pt-10">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-5 sm:pb-24 sm:pt-12">
       <section className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr]">
         <div className="order-2 grid grid-cols-2 gap-3 lg:order-1">
           <Tile to="/piano" className="bg-canvas">
@@ -72,8 +72,9 @@ function Index() {
           </Tile>
           {INSTRUMENTS.map((item, i) => (
             <Tile key={item.to} to={item.to} className={i % 2 ? "-ml-2 bg-canvas" : ""}>
-              <span className="text-2xl font-medium">{item.name}</span>
-              <span className="mt-6 text-sm text-muted-foreground">{item.detail}</span>
+              <span className="flex items-center justify-between gap-2 text-2xl font-medium">{item.name}<ArrowUpRight className="h-4 w-4" aria-hidden /></span>
+              <item.icon className="my-4 h-12 w-12" strokeWidth={1.25} aria-hidden />
+              <span className="text-sm text-muted-foreground">{item.detail}</span>
             </Tile>
           ))}
           <Tile to="/create" className="col-span-2 bg-lime text-[color:var(--on-lime)]">

@@ -24,13 +24,13 @@ export function InstrumentShell({
   legend,
 }: Props) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 py-8">
+    <div className="instrument-page mx-auto w-full max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-4 pb-4">
-        <div>
-          <h1 className="text-5xl font-medium tracking-[-0.02em]">{title}</h1>
+        <div className="min-w-0">
+          <h1 className="text-4xl font-medium tracking-[-0.02em] sm:text-5xl">{title}</h1>
           <p className="label-mono mt-1">{subtitle}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="label-mono" aria-live="polite">
             {status === "ready"
               ? "Audio ready"
@@ -60,7 +60,7 @@ export function InstrumentShell({
 
       <div className="mt-6 space-y-6">
         {controls}
-        <div className="rounded-[24px] border-[1.5px] border-ink bg-page p-5">{children}</div>
+        <div className="instrument-surface rounded-[24px] border-[1.5px] border-ink bg-page p-3 sm:p-5">{children}</div>
         {legend}
       </div>
     </div>

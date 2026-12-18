@@ -371,3 +371,109 @@ button { transition: transform 150ms ease-out, background-color 150ms ease-out, 
 @media (prefers-reduced-motion: reduce) {
   .tile:hover, .pill:active, .soft-card:hover, button:active { transform: none !important; }
 }
+
+/* Dimensional instrument surfaces: solid faces, not decorative shadows. */
+:root {
+  --piano-case: oklch(0.22 0.008 70);
+  --piano-case-edge: oklch(0.12 0.005 70);
+  --piano-ivory: oklch(0.98 0.008 90);
+  --piano-ivory-edge: oklch(0.76 0.02 85);
+  --piano-ebony: oklch(0.22 0.008 70);
+  --piano-ebony-edge: oklch(0.36 0.008 70);
+  --piano-label: oklch(0.2 0.005 70);
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
+.piano-frame {
+  padding: 14px 10px 12px;
+  border: 1.5px solid var(--piano-case-edge);
+  border-bottom-width: 10px;
+  border-radius: 16px;
+  background: var(--piano-case);
+  perspective: 1200px;
+}
+.piano-keyboard {
+  height: 200px;
+  transform: rotateX(7deg);
+  transform-origin: center top;
+}
+.piano-key {
+  touch-action: none;
+  border: 1.5px solid var(--piano-case-edge);
+  border-radius: 0 0 8px 8px;
+  transform-origin: center top;
+  transition: transform 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+  overflow: hidden;
+}
+.piano-key-white {
+  background: var(--piano-ivory);
+  color: var(--piano-label);
+  border-bottom: 10px solid var(--piano-ivory-edge);
+}
+.piano-key-black {
+  background: var(--piano-ebony);
+  color: var(--piano-ivory);
+  border-bottom: 8px solid var(--piano-ebony-edge);
+  border-inline: 3px solid var(--piano-case-edge);
+}
+.piano-key-black::before {
+  content: "";
+  position: absolute;
+  inset: 4px 4px auto;
+  height: 72%;
+  border: 1px solid var(--piano-ebony-edge);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.piano-key[aria-pressed="true"], .piano-key:active {
+  background: var(--lime);
+  color: var(--on-lime);
+  border-bottom-color: color-mix(in oklch, var(--lime) 70%, var(--piano-label));
+  transform: translateY(5px) rotateX(-3deg) scaleX(0.97);
+}
+.piano-key[data-target="true"] { outline: 3px solid var(--orange); outline-offset: -5px; }
+.piano-key-label { position: relative; z-index: 1; opacity: 0.8; }
+
+/* Keep the whole app quietly lively and comfortable on touch screens. */
+main { min-width: 0; }
+main > div { animation: page-arrive 240ms ease-out both; }
+@keyframes page-arrive {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.panel { background-color: var(--page); }
+.panel.bg-canvas { background-color: var(--canvas); }
+a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+input[type="range"] { min-height: 36px; }
+.control-group { flex-wrap: wrap; gap: 8px; padding: 10px 12px; max-width: 100%; }
+.instrument-toolbar > * { max-width: 100%; min-width: 0; }
+.studio-workspace button { min-height: 44px; }
+.studio-workspace .studio-track { transition: background-color 150ms ease-out; }
+.studio-workspace .studio-track:first-child { border-radius: 22px 22px 0 0; }
+.studio-workspace .studio-track:last-child { border-radius: 0 0 22px 22px; }
+.studio-workspace .studio-track:only-child { border-radius: 22px; }
+.studio-workspace .track-control { min-width: 36px; min-height: 44px; border-radius: 999px; }
+@media (hover: hover) {
+  .piano-key-white:hover:not([aria-pressed="true"]) { background: color-mix(in oklch, var(--piano-ivory) 88%, var(--lime)); }
+  .piano-key-black:hover:not([aria-pressed="true"]) { background: var(--piano-ebony-edge); }
+  main a.panel:hover { transform: translateY(-2px); }
+}
+@media (min-width: 640px) { .piano-keyboard { height: 270px; } }
+@media (max-width: 639px) {
+  .instrument-toolbar { gap: 12px; }
+  .instrument-toolbar .control-group { width: 100%; }
+  .instrument-toolbar .control-group > div { flex-wrap: wrap; }
+  .instrument-page .instrument-surface { min-width: 0; }
+  .site-header { padding-inline: 8px; }
+  .site-header > .pill { padding-inline: 8px; gap: 4px; }
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main > div { animation: none; }
+  .piano-key[aria-pressed="true"], .piano-key:active { transform: none; }
+}

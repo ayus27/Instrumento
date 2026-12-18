@@ -20,7 +20,7 @@ function Swatches({ value, onChange }) {
       aria-label={c.label}
       aria-pressed={value === c.value}
       onClick={() => onChange(c.value)}
-      className="h-7 w-7 rounded-full border"
+      className="h-11 w-11 rounded-full border"
       style={{
         backgroundColor: c.swatch,
         borderColor: "var(--ink)",
@@ -47,7 +47,7 @@ export function AppearanceMenu() {
     <div className="relative" ref={ref}>
       <button
         type="button"
-        className="pill flex h-9 items-center gap-2 bg-canvas px-2.5 text-sm sm:px-4"
+        className="pill flex h-11 items-center gap-2 bg-canvas px-2.5 text-sm sm:px-4"
         aria-expanded={open}
         aria-label="Appearance"
         onClick={() => setOpen((v) => !v)}

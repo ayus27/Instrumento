@@ -65,11 +65,10 @@ export class MicRecorderEngine {
     if (this.state !== "ready" || !this.stream) return false;
 
     this.chunks = [];
-    const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-      ? "audio/webm;codecs=opus"
-      : "audio/webm";
+    const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
+      .find((type) => MediaRecorder.isTypeSupported(type));
 
-    this.recorder = new MediaRecorder(this.stream, { mimeType });
+    this.recorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : {});
     this.recorder.ondataavailable = (e) => {
       if (e.data.size > 0) this.chunks.push(e.data);
     };
@@ -119,7 +118,7 @@ export class MicRecorderEngine {
 
   /** Release all resources. */
   dispose() {
-    this.recorder?.stop();
+    if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();
     this.analyser?.disconnect();

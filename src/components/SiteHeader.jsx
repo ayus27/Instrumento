@@ -54,7 +54,7 @@ function Logo({ onClick }) {
       <img
         src={logo}
         alt="Instrumento"
-        className="logo-mark h-7 w-auto sm:h-8"
+        className="logo-mark h-6 w-auto sm:h-8"
         width={481}
         height={160}
       />
@@ -72,17 +72,32 @@ export function SiteHeader() {
     setOpenGroup(null);
   }, [pathname]);
 
+  useEffect(() => {
+    const close = (event) => {
+      if (event.key === "Escape" || (event.type === "pointerdown" && !event.target.closest("header"))) {
+        setOpen(false);
+        setOpenGroup(null);
+      }
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, []);
+
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
 
   return (
     <header
-      className="sticky top-0 z-40 bg-background px-3 pt-3 sm:px-5"
+      className="site-header sticky top-0 z-40 bg-background px-3 pt-3 sm:px-5"
     >
       <div className="pill mx-auto grid w-full max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-2 bg-page px-3 py-2 sm:gap-3 sm:px-5">
         <Logo />
 
         {/* Desktop nav */}
-        <nav className="hidden min-w-0 items-center justify-center gap-1 lg:flex">
+        <nav aria-label="Main navigation" className="hidden min-w-0 items-center justify-center gap-1 lg:flex">
           {GROUPS.map((group) => {
             const groupActive = group.items.some((i) => isActive(i.to));
             return (
@@ -92,7 +107,7 @@ export function SiteHeader() {
                   onClick={() => setOpenGroup(openGroup === group.label ? null : group.label)}
                   onMouseEnter={() => setOpenGroup(group.label)}
                   aria-expanded={openGroup === group.label}
-                  className={`flex items-center gap-1 rounded-full px-4 py-1.5 text-sm transition-colors hover:bg-lime text-[color:var(--on-lime)] ${groupActive ? "bg-lime text-[color:var(--on-lime)]" : ""}`}
+                  className={`flex min-h-11 items-center gap-1 rounded-full px-4 py-1.5 text-sm transition-colors hover:bg-lime hover:text-[color:var(--on-lime)] ${groupActive ? "bg-lime text-[color:var(--on-lime)]" : "text-foreground"}`}
                 >
                   {group.label}
                   <ChevronDown className="h-3 w-3" aria-hidden />
@@ -107,7 +122,7 @@ export function SiteHeader() {
                       <Link
                         key={item.to}
                         to={item.to}
-                        className="block rounded-full px-4 py-2 text-sm transition-colors hover:bg-lime text-[color:var(--on-lime)]"
+                        className="block rounded-full px-4 py-2 text-sm text-foreground transition-colors hover:bg-lime hover:text-[color:var(--on-lime)]"
                         activeProps={{ className: "bg-lime text-[color:var(--on-lime)]" }}
                       >
                         <div className="font-medium">{item.label}</div>
@@ -135,7 +150,7 @@ export function SiteHeader() {
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
-            className="pill grid h-9 w-9 place-items-center bg-canvas lg:hidden"
+            className="pill grid h-11 w-11 place-items-center bg-canvas lg:hidden"
           >
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
 
